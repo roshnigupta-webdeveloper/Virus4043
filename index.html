@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>System Breach — Fullscreen Alert</title>
+<style>
+  :root{
+    --bg:#000814;
+    --fg:#cfe8ff;
+    --accent:#ff3b3b;
+    --muted:#7ea3bf;
+  }
+  html,body{
+    height:100%;
+    margin:0;
+    font-family:Inter,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;
+    background:linear-gradient(180deg,#000814 0%, #001224 60%, #001824 100%);
+    color:var(--fg);
+    -webkit-font-smoothing:antialiased;
+    overflow:hidden;
+  }
+  canvas#matrix{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:0.14}
+  .stage{position:fixed;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;padding:28px;box-sizing:border-box}
+  .panel{
+    width:1100px;max-width:96%;
+    background:rgba(0,0,0,0.36);
+    border-radius:12px;
+    padding:20px 22px;
+    box-shadow:0 10px 50px rgba(0,0,0,0.6);
+    border:1px solid rgba(255,255,255,0.03);
+    backdrop-filter: blur(4px);
+    overflow:hidden
+  }
+  .head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .brand{display:flex;align-items:center;gap:12px}
+  .dot{width:14px;height:14px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px rgba(255,59,59,0.6)}
+  .title{font-weight:800;font-size:26px;letter-spacing:0.6px}
+  .subtitle{font-size:13px;color:var(--muted)}
+  .count{font-size:72px;font-weight:900;color:var(--accent);text-align:right}
+  .count-sm{font-size:13px;color:var(--muted);text-align:right}
+  .terminal{
+    margin-top:16px;
+    background:linear-gradient(180deg,rgba(0,0,0,0.62),rgba(0,0,0,0.5));
+    border-radius:8px;
+    padding:14px;
+    font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, "Roboto Mono", monospace;
+    font-size:13px;
+    color:#cfe8ff;
+    max-height:420px;
+    overflow:hidden;
+    position:relative;
+    border:1px solid rgba(255,255,255,0.03)
+  }
+  .log{line-height:1.38;white-space:pre-wrap;max-height:300px;overflow:auto;padding-right:6px}
+  .bars{display:grid;grid-template-columns:1fr 180px;gap:10px;align-items:center;margin-top:12px}
+  .bar{height:12px;background:rgba(255,255,255,0.04);border-radius:8px;overflow:hidden;position:relative}
+  .bar > i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#ff8f8f,#ff3b3b);transition:width 700ms ease}
+  .bar-label{font-size:12px;color:var(--muted)}
+  .controls{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
+  button.btn{background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.04);color:var(--fg);padding:10px 14px;border-radius:10px;font-weight:700;cursor:pointer}
+  button.ghost{background:transparent;border:1px dashed rgba(255,255,255,0.04)}
+  .glitch{position:relative;display:inline-block}
+  .glitch::before,.glitch::after{content:attr(data-text);position:absolute;left:0;top:0;opacity:0.7}
+  .glitch::before{transform:translateX(-2px);color:#ff3b3b;mix-blend-mode:screen;clip-path:polygon(0 0,100% 0,100% 35%,0 35%)}
+  .glitch::after{transform:translateX(2px);color:#4dffe7;mix-blend-mode:screen;clip-path:polygon(0 65%,100% 65%,100% 100%,0 100%)}
+  .footer{position:fixed;left:12px;bottom:10px;color:#5e7da0;font-size:12px;z-index:4}
+  :fullscreen .panel{width:90vw;max-width:none;height:88vh;display:flex;flex-direction:column}
+  @media (max-width:860px){.count{font-size:46px}}
+</style>
+</head>
+<body>
+<canvas id="matrix"></canvas>
+
+<div class="stage">
+  <div class="panel" id="panel">
+    <div class="head">
+      <div class="brand">
+        <div class="dot" aria-hidden="true"></div>
+        <div>
+          <div class="title glitch" data-text="SYSTEM BREACH">SYSTEM BREACH</div>
+          <div class="subtitle">Security Console Interface</div>
+        </div>
+      </div>
+      <div>
+        <div class="count" id="count">05</div>
+        <div class="count-sm" id="count-sm">Auto-shutdown</div>
+      </div>
+    </div>
+
+    <div class="terminal" id="terminal" role="log" aria-live="polite" tabindex="0">
+      <div class="log" id="log"></div>
+      <div class="bars" aria-hidden="true">
+        <div><div class="bar-label">Kernel quarantine</div><div class="bar"><i id="b1"></i></div></div>
+        <div style="text-align:right"><span class="bar-label">File system</span></div>
+        <div><div class="bar-label">File system scan</div><div class="bar"><i id="b2"></i></div></div>
+        <div style="text-align:right"><span class="bar-label">Network isolate</span></div>
+        <div><div class="bar-label">Network isolation</div><div class="bar"><i id="b3"></i></div></div>
+        <div style="text-align:right"><span class="bar-label">Quarantine</span></div>
+      </div>
+      <div id="revealOverlay" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;transition:opacity 300ms"></div>
+    </div>
+
+    <div class="controls">
+      <button class="btn" id="enterFS">FS</button>
+      <button class="btn" id="playBtn">Deny Malicious Activity!</button>
+      <button class="btn ghost" id="stopBtn">Escape</button>
+    </div>
+  </div>
+</div>
+
+<footer class="footer">Demo • local audio: alerting.mp3 or alerting.mpeg</footer>
+
+<!-- Audio Section -->
+<audio id="alertAudio" preload="auto">
+  <source src="alerting.mpeg" type="audio/mpeg">
+  <source src="alerting.mpeg" type="audio/mpeg">
+  Your browser does not support the audio tag.
+</audio>
+
+<script>
+/* Matrix background */
+(function(){
+  const canvas = document.getElementById('matrix');
+  const ctx = canvas.getContext('2d');
+  let W = canvas.width = innerWidth;
+  let H = canvas.height = innerHeight;
+  const cols = Math.floor(W/14) + 2;
+  const drops = new Array(cols).fill(0).map(()=>Math.random()*H);
+  const chars = '01·╳▣▦▧▩▓░▒█<>/\\[]{}()';
+  function draw(){
+    ctx.fillStyle = 'rgba(0,0,0,0.06)';
+    ctx.fillRect(0,0,W,H);
+    ctx.fillStyle = 'rgba(80,255,150,0.06)';
+    ctx.font = '12px monospace';
+    for(let i=0;i<cols;i++){
+      const ch = chars[Math.floor(Math.random()*chars.length)];
+      ctx.fillText(ch, i*14, drops[i]*12);
+      drops[i]+=0.9;
+      if(drops[i]*12 > H && Math.random()>0.98) drops[i]=0;
+    }
+  }
+  (function loop(){ draw(); requestAnimationFrame(loop); })();
+  addEventListener('resize', ()=>{ W=canvas.width=innerWidth; H=canvas.height=innerHeight; });
+})();
+
+/* Core logic */
+(function(){
+  const log = document.getElementById('log');
+  const b1 = document.getElementById('b1');
+  const b2 = document.getElementById('b2');
+  const b3 = document.getElementById('b3');
+  const playBtn = document.getElementById('playBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const enterFS = document.getElementById('enterFS');
+  const alertAudio = document.getElementById('alertAudio');
+  const countEl = document.getElementById('count');
+  const countText = document.getElementById('count-sm');
+
+  const lines = [
+    '[INIT] Loading security modules...',
+    '[ OK ] Firewall activated.',
+    '[SCAN] Checking system vulnerabilities...',
+    '[ALERT] Unauthorized access detected!',
+    '[ACTION] Engaging countermeasures...',
+    '[SEC] Locking all external connections...',
+    '[FS] Scanning critical directories...',
+    '[NET] Isolating network adapter...',
+    '[SYS] System lockdown initiated...',
+    '[ALERT] Auto-shutdown sequence starting.'
+  ];
+
+  async function pushLine(text){
+    return new Promise(resolve=>{
+      const el = document.createElement('div');
+      log.appendChild(el);
+      let i=0;
+      (function type(){
+        if(i <= text.length){
+          el.textContent = text.slice(0,i);
+          i++;
+          setTimeout(type, 14);
+        } else resolve();
+      })();
+    });
+  }
+
+  async function runSequence(){
+    log.innerHTML='';
+    b1.style.width=b2.style.width=b3.style.width='0%';
+    for(let i=0;i<lines.length;i++){
+      await pushLine(lines[i]);
+      if(lines[i].includes('FS')) b1.style.width='100%';
+      if(lines[i].includes('NET')) b2.style.width='100%';
+      if(lines[i].includes('SYS')) b3.style.width='100%';
+    }
+  }
+
+  playBtn.addEventListener('click', async ()=>{
+    // Request fullscreen
+    if(!document.fullscreenElement){
+      document.documentElement.requestFullscreen().catch(()=>{});
+    }
+    await runSequence();
+
+    // Ensure playback works
+    try {
+      alertAudio.pause();
+      alertAudio.currentTime = 0;
+      alertAudio.volume = 1.0;
+      await alertAudio.play();
+    } catch(err) {
+      console.warn("Playback blocked. Click anywhere to enable sound.");
+      alert("Please tap screen again to allow sound.");
+    }
+  });
+
+  stopBtn.addEventListener('click', ()=>{
+    try { alertAudio.pause(); alertAudio.currentTime=0; } catch(e){}
+    log.innerHTML='';
+    b1.style.width=b2.style.width=b3.style.width='0%';
+  });
+
+  enterFS.addEventListener('click', ()=>{
+    if(document.fullscreenElement){
+      document.exitFullscreen();
+    } else {
+      document.documentElement.requestFullscreen().catch(()=>{});
+    }
+  });
+})();
+</script>
+</body>
+</html>
